@@ -1,0 +1,55 @@
+# ==================== 隐私数据（绝对不能上传） ====================
+learning_data/
+*.db
+*.db-journal
+profile.json
+
+# 自动生成的网页模板（运行时自动创建，无需版本控制）
+templates/
+
+# 模型文件（体积巨大，且路径因人而异）
+*.gguf
+models/
+
+# ==================== Python 环境垃圾 ====================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ==================== 虚拟环境 ====================
+venv/
+ENV/
+env/
+.venv
+
+# ==================== IDE / 编辑器 ====================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ==================== 操作系统 ====================
+.DS_Store
+Thumbs.db
+
+# ==================== 日志与临时文件 ====================
+*.log
+*.tmp
