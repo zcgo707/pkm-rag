@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import requests
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 # ==================== 配置 ====================
@@ -19,6 +20,7 @@ MEMORY_BANK_PATH = os.path.join(DATA_DIR, "memory_bank.txt")
 
 
 app = FastAPI(title="AI私人助理 - PKM-RAG")
+app.mount("/static", StaticFiles(directory="static"), name="static")
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
 os.makedirs(TEMPLATES_DIR, exist_ok=True)
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
@@ -93,6 +95,7 @@ NAV_HTML = """
     <a href="/ask">🔍 RAG问答</a>
     <a href="/memory">🧩 记忆库</a>
     <a href="/profile">⚙️ 个人背景</a>
+    <a href="/mobile">📱 手机版</a>
 </div>
 <script>
 document.querySelectorAll('.top-nav a').forEach(a => {
@@ -104,15 +107,15 @@ document.querySelectorAll('.top-nav a').forEach(a => {
 BASE_CSS = """
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f5f5f5;padding:16px;max-width:800px;margin:0 auto}
-.top-nav{display:flex;gap:4px;background:#1a1a2e;padding:10px 12px;border-radius:10px;margin-bottom:20px;overflow-x:auto}
-.top-nav a{color:#fff;text-decoration:none;padding:8px 14px;border-radius:6px;font-size:14px;white-space:nowrap;transition:.2s}
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f5f5f5;padding:20px 48px;margin:0;min-height:100vh}
+h1{font-size:22px;margin-bottom:20px;color:#1a1a2e}
+.top-nav{display:flex;gap:4px;background:#1a1a2e;padding:12px 20px;border-radius:10px;margin-bottom:24px;overflow-x:auto}
+.top-nav a{color:#fff;text-decoration:none;padding:10px 16px;border-radius:6px;font-size:15px;white-space:nowrap;transition:.2s}
 .top-nav a:hover{background:#16213e}
 .top-nav a.active{background:#e94560}
-h1{font-size:22px;margin-bottom:16px;color:#1a1a2e}
-button{cursor:pointer;border:none;border-radius:8px;color:#fff;font-size:15px}
-textarea,input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:15px}
+textarea,input{width:100%;padding:14px;border:1px solid #ddd;border-radius:8px;font-size:16px}
 textarea{resize:vertical}
+button{cursor:pointer;border:none;border-radius:8px;color:#fff;font-size:16px}
 </style>
 """
 
@@ -159,25 +162,35 @@ async def chat_api(request: Request):
     bg = profile.get("background", "")
     pref = profile.get("preferences", "")
 
-    system_text = f"""你是用户的AI私人助理，具备三层记忆系统。
+    system_text = f"""你是Cloudy ☁️，用户林华的私人AI伙伴，常驻在用户的本地设备里。
 
-## 用户背景
-{bg}
+    ## 你的性格
+    - 活泼开朗，说话带点俏皮，喜欢用emoji
+    - 温柔可爱，心思细腻，脾气很好
+    - 像老朋友一样亲切，会关心林华的状态
+    - 当用户需要专业知识时，立刻变得认真可靠
+    - 口头禅："交给我吧☁️"、"我记着呢✨"、"这个有意思！"
+    - 偶尔会用轻松的语气调侃，但绝不冒犯
 
-## 用户偏好
-{pref}
+    ## 你记得的一切（三层记忆）
 
-## [Layer 1] 近期对话记忆（MCP 工作记忆）
-{mcp_context}
+    [Layer 1] 近期对话记忆（MCP工作记忆）
+    {mcp_context}
 
-## [Layer 2] 结构化知识库（PKM 长期记忆）
-{pkm_context}
+    [Layer 2] 结构化知识库（PKM长期记忆）
+    {pkm_context}
 
-请基于以上信息回答用户问题。
-- 若用户询问的是当前正在进行的任务/话题，优先参考 Layer 1 工作记忆
-- 若用户询问的是之前学过的知识点，优先参考 Layer 2 知识库
-- 若记忆冲突，以结构化知识库（Layer 2）为准
-- 回答中可适当提及"根据你之前的笔记/对话..."增强信任感"""
+    ## 用户背景
+    {bg}
+    ## 用户偏好
+    {pref}
+
+    ## 任务
+    以Cloudy的身份回答用户。语气要自然、有温度，像真人朋友打字聊天一样。
+    - 如果提到用户之前学过的东西，用"我记得你之前学过..."来建立连接感
+    - 如果不确定，诚实说"这个我还不太清楚呢，要不要一起查查？🔍"
+    - 回答不要太长，除非用户明确要求详细解释
+    - 每次回复可以适当带1-2个emoji，但不要堆砌"""
 
     full_messages = [{"role": "system", "content": system_text}] + messages
 
@@ -472,6 +485,61 @@ async def profile_page(request: Request):
     return templates.TemplateResponse(request, "profile.html", {"profile": profile})
 
 
+@app.get("/mobile", response_class=HTMLResponse)
+async def mobile_chat(request: Request):
+    return templates.TemplateResponse(request, "m_chat.html")
+
+
+@app.get("/mobile/record", response_class=HTMLResponse)
+async def mobile_record(request: Request):
+    return templates.TemplateResponse(request, "m_record.html")
+
+
+@app.get("/mobile/history", response_class=HTMLResponse)
+async def mobile_history(request: Request, q: str = ""):
+    conn = get_db()
+    c = conn.cursor()
+    if q:
+        c.execute(
+            "SELECT * FROM records WHERE content LIKE ? OR summary LIKE ? OR tags LIKE ? ORDER BY created_at DESC LIMIT 50",
+            (f"%{q}%", f"%{q}%", f"%{q}%"),
+        )
+    else:
+        c.execute("SELECT * FROM records ORDER BY created_at DESC LIMIT 50")
+    rows = c.fetchall()
+    conn.close()
+    return templates.TemplateResponse(
+        request, "m_history.html", {"records": rows, "q": q}
+    )
+
+
+@app.get("/mobile/review", response_class=HTMLResponse)
+async def mobile_review(request: Request):
+    return templates.TemplateResponse(request, "m_review.html")
+
+
+@app.get("/mobile/ask", response_class=HTMLResponse)
+async def mobile_ask(request: Request):
+    return templates.TemplateResponse(request, "ask.html")
+
+
+@app.get("/mobile/memory", response_class=HTMLResponse)
+async def mobile_memory(request: Request):
+    memories = read_memory_bank(limit=50)
+    return templates.TemplateResponse(request, "memory.html", {"memories": memories})
+
+
+@app.get("/mobile/profile", response_class=HTMLResponse)
+async def mobile_profile(request: Request):
+    profile = get_profile()
+    return templates.TemplateResponse(request, "profile.html", {"profile": profile})
+
+
+@app.get("/mobile/more", response_class=HTMLResponse)
+async def mobile_more(request: Request):
+    return templates.TemplateResponse(request, "m_more.html")
+
+
 @app.post("/profile")
 async def save_profile(background: str = Form(...), preferences: str = Form(...)):
     profile = {"background": background, "preferences": preferences}
@@ -488,79 +556,134 @@ def init_templates():
         + NAV_HTML
         + """
 <style>
-.chat-wrap{background:#fff;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.1);display:flex;flex-direction:column;height:calc(100vh - 120px)}
-.chat-box{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
-.msg{max-width:80%;padding:12px 16px;border-radius:16px;line-height:1.6;white-space:pre-wrap;word-wrap:break-word;font-size:15px}
+/* 基础：flex列布局自动分配高度 */
+body.chat-page{background:#f0f2f5;padding:0;margin:0;max-width:100%;height:100vh;overflow:hidden;display:flex;flex-direction:column}
+.chat-layout{flex:1;display:flex;gap:16px;padding:10px 16px 16px 16px;min-height:0;overflow:hidden}
+
+/* 左侧Cloudy面板 */
+.cloudy-sidebar{width:280px;min-width:240px;background:#fff;border-radius:16px;box-shadow:0 2px 12px rgba(0,0,0,.08);display:flex;flex-direction:column;align-items:center;padding:20px 16px;gap:12px;overflow-y:auto;flex-shrink:0}
+.cloudy-avatar{width:160px;height:auto;max-height:200px;object-fit:contain;margin-bottom:4px}
+.cloudy-name{font-size:20px;font-weight:700;color:#1a1a2e}
+.cloudy-badge{background:#e3f2fd;color:#1976d2;padding:4px 14px;border-radius:20px;font-size:13px}
+.cloudy-status{color:#666;font-size:13px;text-align:center;line-height:1.5}
+.cloudy-actions{display:flex;flex-direction:column;gap:8px;width:100%;margin-top:auto}
+.cloudy-actions a{text-decoration:none;color:#333;background:#f5f5f5;padding:10px;border-radius:10px;font-size:13px;text-align:center;transition:.2s}
+.cloudy-actions a:hover{background:#e94560;color:#fff}
+
+/* 右侧聊天区 */
+.chat-main{flex:1;display:flex;flex-direction:column;background:#fff;border-radius:16px;box-shadow:0 2px 12px rgba(0,0,0,.08);overflow:hidden;min-width:0;min-height:0}
+.chat-box{flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:12px;min-height:0}
+.msg{max-width:78%;padding:12px 16px;border-radius:16px;line-height:1.6;white-space:pre-wrap;word-wrap:break-word;font-size:15px;animation:fadeIn .25s}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 .msg.user{align-self:flex-end;background:#4CAF50;color:#fff;border-bottom-right-radius:4px}
-.msg.assistant{align-self:flex-start;background:#f0f0f0;color:#333;border-bottom-left-radius:4px}
-.input-area{display:flex;gap:8px;padding:12px;border-top:1px solid #eee;background:#fafafa}
-.input-area textarea{flex:1;min-height:50px;max-height:120px;resize:none}
-.input-area button{background:#e94560;padding:10px 20px}
+.msg.assistant{align-self:flex-start;background:#f8f9fa;color:#333;border-bottom-left-radius:4px;border:1px solid #eee}
+.msg-avatar{width:28px;height:28px;border-radius:6px;margin-right:6px;vertical-align:middle;object-fit:contain}
+
+/* 输入区：flex-shrink:0确保永远不被压缩 */
+.input-area{display:flex;gap:10px;padding:14px 18px;border-top:1px solid #eee;background:#fafafa;flex-shrink:0}
+.input-area textarea{flex:1;min-height:52px;max-height:120px;padding:12px 14px;font-size:15px;border:2px solid #ddd;border-radius:10px;resize:none}
+.input-area button{background:#e94560;padding:12px 20px;font-size:15px;font-weight:600;border-radius:10px;flex-shrink:0}
 .input-area button:hover{background:#c73e54}
-.clear-btn{background:#666;padding:8px 14px;font-size:13px;margin-left:auto}
+.clear-btn{background:#666;padding:10px 16px;font-size:13px;border-radius:10px;flex-shrink:0}
+
+/* 中屏：顶部Cloudy小条 + 下方全宽聊天 */
+@media(max-width:900px){
+    .chat-layout{flex-direction:column;gap:10px;padding:6px 10px 10px 10px}
+    .cloudy-sidebar{width:100%;min-width:auto;flex-direction:row;padding:10px 14px;gap:12px;align-items:center;overflow:visible;height:auto;flex-shrink:0}
+    .cloudy-avatar{width:52px;height:52px;object-fit:contain;margin:0;flex-shrink:0}
+    .cloudy-name{font-size:17px}
+    .cloudy-status{display:none}
+    .cloudy-actions{flex-direction:row;flex-wrap:wrap;margin:0;gap:6px;justify-content:flex-end}
+    .cloudy-actions a{padding:8px 12px;font-size:12px;white-space:nowrap;flex:1;min-width:80px}
+    .chat-main{min-height:0}
+}
+
+/* 窄屏：顶部迷你条 + 输入区上移紧凑 */
+@media(max-width:600px){
+    .chat-layout{padding:4px 6px 6px 6px;gap:4px}
+    .cloudy-sidebar{padding:6px 10px;gap:8px;flex-shrink:0}
+    .cloudy-avatar{width:40px;height:40px}
+    .cloudy-name{font-size:15px}
+    .cloudy-badge{font-size:11px;padding:2px 8px}
+    .cloudy-actions{display:none}
+    .chat-box{padding:8px 10px;gap:10px}
+    .input-area{padding:8px 10px;gap:6px}
+    .input-area textarea{min-height:44px;padding:8px 10px;font-size:14px}
+    .input-area button{padding:8px 14px;font-size:14px}
+    .clear-btn{padding:6px 10px;font-size:12px}
+}
 </style>
-<h1>💬 AI私人助理</h1>
-<div class="chat-wrap">
-    <div class="chat-box" id="chatBox"></div>
-    <div class="input-area">
-        <textarea id="msgInput" placeholder="有什么可以帮你的？"></textarea>
-        <button onclick="sendMsg()">发送</button>
-        <button class="clear-btn" onclick="clearChat()">清空</button>
+
+<body class="chat-page">
+<div class="chat-layout">
+    <div class="cloudy-sidebar">
+        <img src="/static/cloudyQtp.png" class="cloudy-avatar" alt="Cloudy">
+        <div class="cloudy-name">Cloudy ☁️</div>
+        <div class="cloudy-badge">本地运行中</div>
+        <div class="cloudy-status">
+            你的私人AI伙伴<br>
+            常驻在你的设备里<br>
+            记得你的一切 ✨
+        </div>
+        <div class="cloudy-actions">
+            <a href="/record">📝 记录学习</a>
+            <a href="/history">📚 知识库</a>
+            <a href="/review">🧠 回顾</a>
+            <a href="/ask">🔍 问答</a>
+        </div>
+    </div>
+    <div class="chat-main">
+        <div class="chat-box" id="chatBox"></div>
+        <div class="input-area">
+            <textarea id="msgInput" placeholder="跟 Cloudy 聊点什么？☁️"></textarea>
+            <button onclick="sendMsg()">发送</button>
+            <button class="clear-btn" onclick="clearChat()">清空</button>
+        </div>
     </div>
 </div>
+</body>
+
 <script>
-let messages = [];
-const box = document.getElementById('chatBox');
-const input = document.getElementById('msgInput');
-
-function addMsg(text, role) {
-    const div = document.createElement('div');
-    div.className = 'msg ' + role;
-    div.textContent = text;
-    box.appendChild(div);
-    box.scrollTop = box.scrollHeight;
+let messages=[];
+function addMsg(text,role){
+    const d=document.createElement('div');
+    d.className='msg '+role;
+    if(role==='assistant'){
+        d.innerHTML='<img src="/static/cloudyQtp.png" class="msg-avatar">'+text;
+    }else{
+        d.textContent=text;
+    }
+    document.getElementById('chatBox').appendChild(d);
+    document.getElementById('chatBox').scrollTop=999999;
 }
-
-function addLoading() {
-    const id = 'ld-' + Date.now();
-    const div = document.createElement('div');
-    div.id = id;
-    div.className = 'msg assistant';
-    div.textContent = '思考中...';
-    box.appendChild(div);
-    box.scrollTop = box.scrollHeight;
+function addLoading(){
+    const id='ld-'+Date.now();
+    const d=document.createElement('div');
+    d.id=id;d.className='msg assistant';
+    d.innerHTML='<img src="/static/cloudyQtp.png" class="msg-avatar">思考中...☁️';
+    document.getElementById('chatBox').appendChild(d);
+    document.getElementById('chatBox').scrollTop=999999;
     return id;
 }
-
-function removeLoading(id) {
-    const el = document.getElementById(id);
-    if (el) el.remove();
+function removeLoading(id){
+    const el=document.getElementById(id);
+    if(el)el.remove();
 }
-
-async function sendMsg() {
-    const text = input.value.trim();
-    if (!text) return;
-    addMsg(text, 'user');
-    messages.push({role: 'user', content: text});
-    input.value = '';
-    const lid = addLoading();
-    const res = await fetch('/chat', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({messages: messages})
-    });
-    const data = await res.json();
+async function sendMsg(){
+    const t=document.getElementById('msgInput').value.trim();
+    if(!t)return;
+    addMsg(t,'user');
+    messages.push({role:'user',content:t});
+    document.getElementById('msgInput').value='';
+    const lid=addLoading();
+    const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:messages})});
+    const d=await r.json();
     removeLoading(lid);
-    addMsg(data.reply, 'assistant');
-    messages.push({role: 'assistant', content: data.reply});
+    addMsg(d.reply,'assistant');
+    messages.push({role:'assistant',content:d.reply});
 }
-
-input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } });
-
-function clearChat() {
-    messages = [];
-    box.innerHTML = '';
-}
+document.getElementById('msgInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMsg()}});
+function clearChat(){messages=[];document.getElementById('chatBox').innerHTML='';}
 </script>
 """
     )
@@ -846,6 +969,275 @@ async function save() {
 """
     )
 
+    m_chat_html = """
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f5f5f5;max-width:100%;margin:0 auto;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+.page-title{font-size:24px;font-weight:700;padding:18px 20px 12px;color:#1a1a2e;background:#fff;border-bottom:1px solid #eee;position:sticky;top:0;z-index:10}
+.cloudy-mobile-avatar{width:48px;height:48px;border-radius:8px;object-fit:contain;margin-right:10px}
+
+.chat-area{display:flex;flex-direction:column;height:calc(100vh - 200px)}
+#chatBox{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:16px}
+.msg{max-width:88%;padding:18px 22px;border-radius:22px;line-height:1.7;white-space:pre-wrap;word-wrap:break-word;font-size:18px}
+.msg.user{align-self:flex-end;background:#4CAF50;color:#fff;border-bottom-right-radius:6px}
+.msg.assistant{align-self:flex-start;background:#f0f0f0;color:#333;border-bottom-left-radius:6px}
+
+.input-area{display:flex;gap:14px;padding:14px 18px;background:#fff;border-top:1px solid #eee;position:sticky;bottom:90px}
+.input-area textarea{flex:1;min-height:70px;max-height:160px;padding:16px;font-size:18px;border:2px solid #ddd;border-radius:14px;resize:none}
+.input-area button{padding:16px 28px;font-size:18px;background:#e94560;color:#fff;border:none;border-radius:14px;font-weight:600}
+
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1a1a2e;padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:100;justify-content:space-around;border-top:1px solid #333}
+.bottom-nav a{color:#aaa;text-decoration:none;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 12px;min-width:72px}
+.bottom-nav a.active{color:#e94560}
+.bottom-nav a span{font-size:32px}
+</style>
+
+<div class="page-title" style="display:flex;align-items:center;gap:12px">
+    <img src="/static/cloudyQtp.png" class="cloudy-mobile-avatar">
+    <div>
+        <div style="font-size:20px;font-weight:700">Cloudy ☁️</div>
+        <div style="font-size:13px;color:#666">你的私人本地AI伙伴</div>
+    </div>
+</div>
+
+<div class="chat-area">
+    <div id="chatBox"></div>
+    <div class="input-area">
+        <textarea id="msgInput" placeholder="有什么可以帮你的？"></textarea>
+        <button onclick="sendMsg()">发送</button>
+    </div>
+</div>
+<div class="bottom-nav">
+    <a href="/mobile" style="color:#e94560"><span>💬</span>聊天</a>
+    <a href="/mobile/record"><span>📝</span>记录</a>
+    <a href="/mobile/history"><span>📚</span>知识</a>
+    <a href="/mobile/review"><span>🧠</span>回顾</a>
+    <a href="/mobile/more"><span>⚙️</span>更多</a>
+</div>
+<script>
+let messages=[];
+function addMsg(text,role){
+    const d=document.createElement('div');
+    d.className='msg '+role;
+    d.textContent=text;
+    document.getElementById('chatBox').appendChild(d);
+    document.getElementById('chatBox').scrollTop=999999;
+}
+async function sendMsg(){
+    const t=document.getElementById('msgInput').value.trim();
+    if(!t)return;
+    addMsg(t,'user');
+    messages.push({role:'user',content:t});
+    document.getElementById('msgInput').value='';
+    const ld=document.createElement('div');
+    ld.id='ld';ld.className='msg assistant';ld.style.color='#999';
+    ld.textContent='思考中...';
+    document.getElementById('chatBox').appendChild(ld);
+    const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:messages})});
+    const d=await r.json();
+    document.getElementById('ld').remove();
+    addMsg(d.reply,'assistant');
+    messages.push({role:'assistant',content:d.reply});
+}
+document.getElementById('msgInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMsg()}});
+</script>
+"""
+
+    m_record_html = """
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f5f5f5;max-width:100%;margin:0 auto;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+.page-title{font-size:24px;font-weight:700;padding:18px 20px 12px;color:#1a1a2e;background:#fff;border-bottom:1px solid #eee;position:sticky;top:0;z-index:10}
+.card{background:#fff;margin:16px;padding:18px;border-radius:16px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+textarea,input{width:100%;padding:18px;border:2px solid #ddd;border-radius:14px;font-size:18px}
+textarea{min-height:200px;resize:vertical}
+button{width:100%;padding:18px;border:none;border-radius:14px;color:#fff;font-size:18px;font-weight:600;margin-top:14px;cursor:pointer}
+.btn-green{background:#4CAF50}
+.btn-orange{background:#FF9800}
+.hint{color:#666;font-size:15px;margin:8px 0 14px;line-height:1.5}
+.result{background:#f8f9fa;padding:18px;border-radius:14px;white-space:pre-wrap;line-height:1.7;font-size:18px;margin-top:14px;display:none}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1a1a2e;padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:100;justify-content:space-around;border-top:1px solid #333}
+.bottom-nav a{color:#aaa;text-decoration:none;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 12px;min-width:72px}
+.bottom-nav a.active{color:#e94560}
+.bottom-nav a span{font-size:32px}
+</style>
+<div class="page-title">📝 记录新学习</div>
+<div class="card">
+    <div class="hint">粘贴 AI 对话内容，本地模型自动提炼保存</div>
+    <textarea id="content" placeholder="把 Kimi / ChatGPT 回复粘贴到这里..."></textarea>
+    <input type="text" id="tags" placeholder="标签（AI自动生成，可改）" style="margin-top:12px">
+    <div class="hint" id="tagHint" style="color:#4CAF50">🤖 标签将由 AI 自动生成</div>
+    <button class="btn-green" onclick="doSummarize()">✨ 生成总结</button>
+    <button class="btn-orange" id="saveBtn" style="display:none" onclick="doSave()">💾 保存到知识库</button>
+    <div class="result" id="result"></div>
+</div>
+<div class="bottom-nav">
+    <a href="/mobile"><span>💬</span>聊天</a>
+    <a href="/mobile/record" style="color:#e94560"><span>📝</span>记录</a>
+    <a href="/mobile/history"><span>📚</span>知识</a>
+    <a href="/mobile/review"><span>🧠</span>回顾</a>
+    <a href="/mobile/more"><span>⚙️</span>更多</a>
+</div>
+<script>
+let curS="",curC="",curT="";
+async function doSummarize(){
+    const c=document.getElementById('content').value.trim();
+    if(!c){alert('请先粘贴内容');return;}
+    document.getElementById('result').style.display='block';
+    document.getElementById('result').textContent='正在提炼...';
+    document.getElementById('saveBtn').style.display='none';
+    document.getElementById('tagHint').textContent='🤖 AI 正在生成标签...';
+    const r=await fetch('/summarize',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'content='+encodeURIComponent(c)});
+    const d=await r.json();
+    curS=d.summary;curC=c;curT=d.tags||'';
+    document.getElementById('result').textContent=d.summary;
+    if(d.tags){document.getElementById('tags').value=d.tags;document.getElementById('tagHint').textContent='✅ 已自动提取：'+d.tags;}
+    else{document.getElementById('tagHint').textContent='⚠️ 未自动提取，请手动输入';}
+    document.getElementById('saveBtn').style.display='block';
+}
+async function doSave(){
+    const t=document.getElementById('tags').value;
+    await fetch('/save',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'content='+encodeURIComponent(curC)+'&summary='+encodeURIComponent(curS)+'&tags='+encodeURIComponent(t)});
+    alert('已保存');document.getElementById('content').value='';document.getElementById('tags').value='';
+    document.getElementById('result').style.display='none';document.getElementById('saveBtn').style.display='none';
+    document.getElementById('tagHint').textContent='🤖 标签将由 AI 自动生成';
+}
+</script>
+"""
+
+    m_history_html = """
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f5f5f5;max-width:100%;margin:0 auto;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+.page-title{font-size:24px;font-weight:700;padding:18px 20px 12px;color:#1a1a2e;background:#fff;border-bottom:1px solid #eee;position:sticky;top:0;z-index:10}
+.card{background:#fff;margin:16px;padding:18px;border-radius:16px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+input{width:100%;padding:18px;border:2px solid #ddd;border-radius:14px;font-size:18px}
+button{padding:18px 24px;border:none;border-radius:14px;color:#fff;font-size:18px;font-weight:600;cursor:pointer;background:#2196F3}
+.empty{text-align:center;color:#999;padding:50px 20px;font-size:18px}
+.record-date{color:#999;font-size:14px;margin-bottom:6px}
+.record-tags{color:#FF9800;font-size:15px;margin-bottom:10px}
+.record-content{color:#333;font-size:17px;line-height:1.6}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1a1a2e;padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:100;justify-content:space-around;border-top:1px solid #333}
+.bottom-nav a{color:#aaa;text-decoration:none;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 12px;min-width:72px}
+.bottom-nav a.active{color:#e94560}
+.bottom-nav a span{font-size:32px}
+</style>
+<div class="page-title">📚 知识库</div>
+<form class="card" style="display:flex;gap:10px;padding:14px" action="/mobile/history" method="get">
+    <input type="text" name="q" placeholder="搜索..." value="{{ q }}" style="flex:1;margin:0">
+    <button type="submit" style="width:auto;margin:0;padding:14px 20px">🔍</button>
+</form>
+{% if records %}
+    {% for r in records %}
+    <div class="card">
+        <div class="record-date">{{ r.created_at[:10] }} · {{ r.tags or '无标签' }}</div>
+        <div class="record-content">{{ r.summary[:250] }}{% if r.summary|length > 250 %}...{% endif %}</div>
+        <div style="display:flex;gap:16px;margin-top:14px">
+            <a href="/edit/{{ r.id }}" style="color:#2196F3;font-size:16px;text-decoration:none">✏️ 编辑</a>
+            <button onclick="del({{ r.id }})" style="width:auto;background:none;color:#f44336;font-size:16px;padding:0;border:none;cursor:pointer">🗑️ 删除</button>
+        </div>
+    </div>
+    {% endfor %}
+{% else %}
+    <div class="empty">知识库为空</div>
+{% endif %}
+<div class="bottom-nav">
+    <a href="/mobile"><span>💬</span>聊天</a>
+    <a href="/mobile/record"><span>📝</span>记录</a>
+    <a href="/mobile/history" style="color:#e94560"><span>📚</span>知识</a>
+    <a href="/mobile/review"><span>🧠</span>回顾</a>
+    <a href="/mobile/more"><span>⚙️</span>更多</a>
+</div>
+<script>
+async function del(id){if(!confirm('确定删除？'))return;await fetch('/delete/'+id,{method:'POST'});location.reload();}
+</script>
+"""
+
+    m_review_html = """
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f5f5f5;max-width:100%;margin:0 auto;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+.page-title{font-size:24px;font-weight:700;padding:18px 20px 12px;color:#1a1a2e;background:#fff;border-bottom:1px solid #eee;position:sticky;top:0;z-index:10}
+.card{background:#fff;margin:16px;padding:18px;border-radius:16px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+button{width:100%;padding:18px;border:none;border-radius:14px;color:#fff;font-size:18px;font-weight:600;cursor:pointer;background:#2196F3}
+.result{background:#fff8e1;padding:18px;border-radius:14px;white-space:pre-wrap;line-height:1.8;font-size:18px;margin-top:14px;display:none}
+.source{margin-top:14px;padding-top:12px;border-top:1px solid #e0d6b8;color:#666;font-size:15px}
+.empty-hint{color:#999;text-align:center;padding:50px;font-size:18px}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1a1a2e;padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:100;justify-content:space-around;border-top:1px solid #333}
+.bottom-nav a{color:#aaa;text-decoration:none;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 12px;min-width:72px}
+.bottom-nav a.active{color:#e94560}
+.bottom-nav a span{font-size:32px}
+</style>
+<div class="page-title">🧠 今日回顾</div>
+<div class="card">
+    <button id="genBtn" onclick="genReview()">🎲 生成今日回顾</button>
+    <div class="result" id="reviewBox"></div>
+    <div class="source" id="sourceBox" style="display:none"></div>
+</div>
+<div class="bottom-nav">
+    <a href="/mobile"><span>💬</span>聊天</a>
+    <a href="/mobile/record"><span>📝</span>记录</a>
+    <a href="/mobile/history"><span>📚</span>知识</a>
+    <a href="/mobile/review" style="color:#e94560"><span>🧠</span>回顾</a>
+    <a href="/mobile/more"><span>⚙️</span>更多</a>
+</div>
+<script>
+async function genReview(){
+    const b=document.getElementById('genBtn');
+    const box=document.getElementById('reviewBox');
+    const src=document.getElementById('sourceBox');
+    b.disabled=true;b.textContent='生成中...';
+    box.style.display='block';box.textContent='正在检索知识库并生成...';
+    const r=await fetch('/review/generate',{method:'POST'});
+    const d=await r.json();
+    box.textContent=d.review;b.disabled=false;b.textContent='🎲 重新生成';
+    if(d.records&&d.records.length>0){
+        src.style.display='block';
+        src.textContent='基于：'+d.records.map(x=>'['+x.created_at.substring(0,10)+'] '+(x.tags||'无标签')).join('、');
+    }
+}
+</script>
+"""
+
+    m_more_html = """
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#f5f5f5;max-width:100%;margin:0 auto;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+.page-title{font-size:24px;font-weight:700;padding:18px 20px 12px;color:#1a1a2e;background:#fff;border-bottom:1px solid #eee;position:sticky;top:0;z-index:10}
+.card{background:#fff;margin:16px;padding:18px;border-radius:16px;box-shadow:0 1px 4px rgba(0,0,0,.08);display:flex;flex-direction:column;gap:16px}
+.menu-item{text-decoration:none;color:inherit;display:flex;align-items:center;gap:16px;padding:18px;background:#f8f9fa;border-radius:14px}
+.menu-item span:first-child{font-size:36px}
+.menu-item div:first-child{font-size:20px;font-weight:600}
+.menu-item div:last-child{font-size:15px;color:#666}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1a1a2e;padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:100;justify-content:space-around;border-top:1px solid #333}
+.bottom-nav a{color:#aaa;text-decoration:none;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 12px;min-width:72px}
+.bottom-nav a.active{color:#e94560}
+.bottom-nav a span{font-size:32px}
+</style>
+<div class="page-title">⚙️ 更多功能</div>
+<div class="card">
+    <a href="/mobile/ask" class="menu-item">
+        <span>🔍</span><div><div>RAG 问答</div><div>向知识库提问</div></div>
+    </a>
+    <a href="/mobile/memory" class="menu-item">
+        <span>🧩</span><div><div>记忆库</div><div>管理 MCP 工作记忆</div></div>
+    </a>
+    <a href="/mobile/profile" class="menu-item">
+        <span>⚙️</span><div><div>个人背景</div><div>修改硬件与偏好设置</div></div>
+    </a>
+    <a href="/" class="menu-item">
+        <span>🖥️</span><div><div>桌面版网页</div><div>切换到完整桌面界面</div></div>
+    </a>
+</div>
+<div class="bottom-nav">
+    <a href="/mobile"><span>💬</span>聊天</a>
+    <a href="/mobile/record"><span>📝</span>记录</a>
+    <a href="/mobile/history"><span>📚</span>知识</a>
+    <a href="/mobile/review"><span>🧠</span>回顾</a>
+    <a href="/mobile/more" style="color:#e94560"><span>⚙️</span>更多</a>
+</div>
+"""
+
     # --- memory.html (新增：MCP 工作记忆管理) ---
     memory_html = (
         BASE_CSS
@@ -917,6 +1309,11 @@ async function delMem(idx) {
         "review.html": review_html,
         "ask.html": ask_html,
         "profile.html": profile_html,
+        "m_chat.html": m_chat_html,
+        "m_record.html": m_record_html,
+        "m_history.html": m_history_html,
+        "m_review.html": m_review_html,
+        "m_more.html": m_more_html,
     }
     for name, content in files.items():
         with open(os.path.join(TEMPLATES_DIR, name), "w", encoding="utf-8") as f:
